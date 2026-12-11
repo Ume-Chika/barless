@@ -15,6 +15,7 @@ export const state = {
   splitFirstTabId: null,
   currentMode: 'jump', // 'jump' | 'search'
   currentTabSet: 'Default',
+  tabSetBackups: [],
   currentItems: [],
   selectedSuggestIdx: 0,
   deleteCooldownUntil: 0,
@@ -91,7 +92,7 @@ export async function fetchAndInitTabs(onSettingsChanged) {
   const [storedSettings, sessionData, localSetData, tabs, groups] = await Promise.all([
     chrome.storage.sync.get(DEFAULT_SETTINGS).catch(() => DEFAULT_SETTINGS),
     storageArea.get(['checkedOutTabs', 'restoredTabMeta']).catch(() => ({})),
-    chrome.storage.local.get({ currentTabSetName: 'Default' }).catch(() => ({ currentTabSetName: 'Default' })),
+    chrome.storage.local.get({ currentTabSetName: 'Default', tabSetBackups: [] }).catch(() => ({ currentTabSetName: 'Default' })),
     chrome.tabs.query({ currentWindow: true }),
     chrome.tabGroups ? chrome.tabGroups.query({}).catch(() => []) : Promise.resolve([])
   ]);
@@ -101,6 +102,7 @@ export async function fetchAndInitTabs(onSettingsChanged) {
     applyGuideVisibility();
   }
   state.currentTabSet = localSetData?.currentTabSetName || 'Default';
+  state.tabSetBackups = localSetData?.tabSetBackups || [];
   state.checkedOutTabs = sessionData.checkedOutTabs || {};
   const restoredMeta = sessionData.restoredTabMeta || {};
 

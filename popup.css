@@ -161,6 +161,15 @@ body {
   opacity: 0.85;
 }
 
+.suggestion-item.is-backup > * {
+  opacity: 0.5;
+}
+
+.suggestion-item.is-backup:hover > *,
+.suggestion-item.is-backup.selected > * {
+  opacity: 1;
+}
+
 .slot-split-badge {
   font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   font-size: 10px;

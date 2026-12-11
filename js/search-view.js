@@ -38,7 +38,7 @@ export function renderCombinedList(items) {
   items.forEach((item, idx) => {
     const isSelected = idx === state.selectedSuggestIdx;
     const li = document.createElement('li');
-    li.className = 'suggestion-item' + (isSelected ? ' selected' : '');
+    li.className = 'suggestion-item' + (isSelected ? ' selected' : '') + (item.type === 'tab_set_backup' ? ' is-backup' : '');
     li.dataset.index = idx;
     li.setAttribute('role', 'option');
     li.setAttribute('aria-selected', isSelected ? 'true' : 'false');

@@ -20,6 +20,7 @@ import {
   pendingDiscardTabIds,
   discardBackgroundTab
 } from './js/background-tabsets.js';
+import { countOpenAndBackup, restoreBackup } from './js/background-backups.js';
 
 chrome.runtime.onConnect.addListener((port) => {
   if (port.name !== 'no-bar-popup') return;
@@ -83,6 +84,9 @@ const NAV_HANDLERS = {
   },
   SWITCH_TAB_SET: async (r) => {
     await switchTabSet(r.targetSetName, r.windowId);
+  },
+  RESTORE_TAB_SET_BACKUP: async (r) => {
+    await restoreBackup(r.backupAt, r.windowId);
   }
 };
 
@@ -101,6 +105,11 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         sendResponse({ success: false, error: String(err) });
       });
     return true; // 非同期処理の完了を待機してレスポンス
+  }
+  if (request.type === 'BACKUP_TICK') {
+    countOpenAndBackup(request.windowId).catch(() => {});
+    sendResponse({ success: true });
+    return false;
   }
   if (NAV_HANDLERS[request.type]) {
     bgState.explicitNavigationTriggered = true;

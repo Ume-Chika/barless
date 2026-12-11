@@ -180,6 +180,8 @@ export function executeItem(item) {
   if (item.type === 'tab_set' && item.setName) {
     if (item.setName === state.currentTabSet) return window.close();
     sendAndClose({ type: 'SWITCH_TAB_SET', targetSetName: item.setName });
+  } else if (item.type === 'tab_set_backup') {
+    sendAndClose({ type: 'RESTORE_TAB_SET_BACKUP', backupAt: item.backupAt });
   } else if (item.type === 'tab' && item.tabId) {
     jumpToTab(item.tabId);
   } else if (item.url) {

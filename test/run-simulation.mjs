@@ -143,6 +143,18 @@ async function runTest() {
     throw new Error(`work全消し後のDefault切替でも5タブが維持されるべき (actual: ${defaultAfterEmptySwitch.length})`);
   }
 
+  console.log('9. バックアップテスト（10回起動で保存 -> 全タブ消失 -> バックアップで上書き復元）');
+  const { countOpenAndBackup, restoreBackup } = await import('../js/background-backups.js');
+  for (let i = 0; i < 10; i++) await countOpenAndBackup(1);
+  const { tabSetBackups } = await chrome.storage.local.get({ tabSetBackups: [] });
+  if (tabSetBackups.length !== 1) throw new Error(`10回起動でバックアップは1件になるべき (actual: ${tabSetBackups.length})`);
+  const fresh = await chrome.tabs.create({ windowId: 1, active: true });
+  await chrome.tabs.remove(mock._debug.getTabs().filter(t => t.id !== fresh.id).map(t => t.id));
+  await restoreBackup(tabSetBackups[0].createdAt, 1);
+  const afterRestore = mock._debug.getTabs();
+  if (afterRestore.length !== 5) throw new Error(`バックアップ復元で5タブに戻るべき (actual: ${afterRestore.length})`);
+  if (mock._debug.getGroups().length !== 2) throw new Error('バックアップ復元で2グループに戻るべき');
+
   console.log('--- シナリオテスト完全合格！ ---');
 }
 

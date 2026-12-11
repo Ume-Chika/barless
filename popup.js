@@ -1,7 +1,7 @@
 // popup.js - エントリーポイント＆入力イベントリスナー (ES Module)
 
 import { SLOT_COUNT } from './js/constants.js';
-import { state, fetchAndInitTabs } from './js/state.js';
+import { state, userSettings, fetchAndInitTabs } from './js/state.js';
 import { renderSlots } from './js/slots-view.js';
 import { updateSuggestionsAndHistory } from './js/search-view.js';
 import { setMode, promoteToSearchMode } from './js/navigation.js';
@@ -47,6 +47,9 @@ async function init() {
   try {
     const tabs = await fetchAndInitTabs(() => renderSlots());
     if (!tabs) return;
+    if (userSettings.enableTabSets) {
+      chrome.runtime.sendMessage({ type: 'BACKUP_TICK', windowId: tabs[0]?.windowId }).catch(() => {});
+    }
 
     const activeIdx = Math.max(0, tabs.findIndex(t => t.active));
     state.startIndex = Math.floor(activeIdx / SLOT_COUNT) * SLOT_COUNT;

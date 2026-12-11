@@ -15,7 +15,11 @@ export function searchTabSets(query) {
   const others = matched.filter(name => name !== current);
   const targets = others.length > 0 ? others : matched;
 
-  return targets.slice(0, 9).map(name => ({
+  const backups = state.tabSetBackups
+    .filter(b => b.setName === current)
+    .map(b => ({ type: 'tab_set_backup', backupAt: b.createdAt, title: backupLabel(b), url: null, badge: 'タブ復元', iconType: 'layers' }))
+    .filter(item => item.title.toLowerCase().includes(sub));
+  const sets = targets.slice(0, 9 - backups.length).map(name => ({
     type: 'tab_set',
     setName: name,
     title: name,
@@ -23,6 +27,13 @@ export function searchTabSets(query) {
     badge: 'タブセット',
     iconType: 'layers'
   }));
+  return [...sets, ...backups];
+}
+
+// 例: backup 14:30（今のセットの分だけ表示。識別は createdAt。3件しか並ばないため日付は省略）
+function backupLabel(b) {
+  const time = new Date(b.createdAt).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' });
+  return `backup ${time}`;
 }
 
 export function searchCustomUrls(query) {
