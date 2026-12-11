@@ -9,6 +9,9 @@ export const DEFAULT_SETTINGS = {
   showSlotNumbers: true,
   showNewTabSlot: false,
   smartGroupReturn: true,
+  ungroupLinkTabs: true,
+  enableTabSets: false,
+  tabSetNames: ['Default'],
   customUrls: []
 };
 
@@ -33,7 +36,8 @@ export const ICON_PATHS = {
   check: '<polyline points="20 6 9 17 4 12"/>',
   volume: '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>',
   doc: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/>',
-  plus: '<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>'
+  plus: '<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>',
+  layers: '<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>'
 };
 
 // 空タブ（新規タブ）URL判定

@@ -177,7 +177,10 @@ export async function performSearch(query) {
 }
 
 export function executeItem(item) {
-  if (item.type === 'tab' && item.tabId) {
+  if (item.type === 'tab_set' && item.setName) {
+    if (item.setName === state.currentTabSet) return window.close();
+    sendAndClose({ type: 'SWITCH_TAB_SET', targetSetName: item.setName });
+  } else if (item.type === 'tab' && item.tabId) {
     jumpToTab(item.tabId);
   } else if (item.url) {
     openUrlOrSplit(item.url);

@@ -2,6 +2,7 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
+  <meta name="color-scheme" content="dark">
   <title>Barless 設定とヘルプ</title>
   <link rel="stylesheet" href="options.css">
 </head>
@@ -257,6 +258,34 @@
             <input type="checkbox" id="smartGroupReturnToggle" checked aria-label="タブグループのスマート分割">
             <span class="slider"></span>
           </label>
+        </div>
+
+        <div class="setting-item">
+          <div class="setting-info">
+            <h3>タブグループからのリンクをグループ外で開く</h3>
+            <p>タブグループ内のリンクから開いた新規タブを自動でグループから外し、末尾へ移動します。固定タブグループへの一時タブ混入を防ぎます。</p>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="ungroupLinkTabsToggle" checked aria-label="タブグループからのリンクをグループ外で開く">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="setting-item setting-column">
+          <div class="setting-row-top">
+            <div class="setting-info">
+              <h3>タブセットの保存と切り替え <span class="beta-badge">Beta</span></h3>
+              <p>検索バーに <kbd>/</kbd> を入力して、現在のタブとタブグループ一式をセット名ごとに保存・切り替えします。</p>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="tabSetsToggle" aria-label="タブセットの保存と切り替え">
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="tags-input-box" id="tabSetsInputBox">
+            <div id="tabSetsChipsContainer" class="chips-container"></div>
+            <input type="text" id="tabSetInput" class="tags-inline-input" placeholder="タブセット名を入力して Enter（例: work, hobby）" autocomplete="off" spellcheck="false" aria-label="タブセット名の追加" />
+          </div>
         </div>
 
         <div class="setting-item setting-column">

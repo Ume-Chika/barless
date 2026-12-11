@@ -15,7 +15,7 @@ export function createSvgIcon(type = 'doc') {
     svg.setAttribute('aria-hidden', 'true');
     if (type === 'doc' || type === 'plus') {
       svg.setAttribute('class', 'slot-icon-svg');
-    } else if (type === 'search' || type === 'history' || type === 'settings') {
+    } else if (type === 'search' || type === 'history' || type === 'settings' || type === 'layers') {
       svg.setAttribute('class', 'suggest-icon');
     }
     svg.innerHTML = ICON_PATHS[type] || ICON_PATHS.doc;

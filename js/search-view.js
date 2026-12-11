@@ -2,7 +2,7 @@
 
 import { state, userSettings } from './state.js';
 import { createSvgIcon, createFaviconElement, getBrowserFaviconUrl, extractDomain } from './utils.js';
-import { searchCustomUrls, searchOpenTabs, searchHistory, fetchGoogleSuggestions, getZeroPrefixSuggestions } from './search-engine.js';
+import { searchTabSets, searchCustomUrls, searchOpenTabs, searchHistory, fetchGoogleSuggestions, getZeroPrefixSuggestions } from './search-engine.js';
 import { executeItem } from './actions.js';
 import { updateViewMode } from './navigation.js';
 
@@ -69,7 +69,7 @@ export function renderCombinedList(items) {
     li.appendChild(content);
 
     const badge = document.createElement('span');
-    badge.className = 'suggest-badge' + (item.type === 'tab' ? ' badge-tab' : '');
+    badge.className = 'suggest-badge' + ((item.type === 'tab' || item.type === 'tab_set' || item.type === 'tab_set_backup') ? ' badge-tab' : '');
     badge.textContent = item.badge;
     li.appendChild(badge);
 
@@ -83,7 +83,9 @@ export function renderCombinedList(items) {
 
 export async function renderZeroPrefixSuggestions() {
   try {
-    state.currentItems = await getZeroPrefixSuggestions();
+    const items = await getZeroPrefixSuggestions();
+    if (state.currentMode !== 'search') return;
+    state.currentItems = items;
     state.selectedSuggestIdx = 0;
     renderCombinedList(state.currentItems);
   } catch (err) {
@@ -91,8 +93,18 @@ export async function renderZeroPrefixSuggestions() {
   }
 }
 
+let suggestDebounceTimer = null;
+
 // 候補の更新（①開いているタブ → ②クイックURL → ③よく行くサイト → ④入力文字でWeb検索 → ⑤サジェスト → ⑥履歴）
-export async function updateSuggestionsAndHistory(query) {
+export function updateSuggestionsAndHistory(query) {
+  clearTimeout(suggestDebounceTimer);
+  if (userSettings.enableTabSets && query.startsWith('/')) {
+    state.selectedSuggestIdx = 0;
+    state.currentItems = searchTabSets(query);
+    renderCombinedList(state.currentItems);
+    return;
+  }
+
   const searchInput = document.getElementById('searchInput');
   const qLower = query.toLowerCase().trim();
   const customItems = searchCustomUrls(query);
@@ -104,85 +116,65 @@ export async function updateSuggestionsAndHistory(query) {
     google: 'Google 検索'
   }[userSettings.searchEngine] || 'Web 検索';
 
-  const rawSearchItem = {
-    type: 'search',
-    title: query,
-    url: null,
-    badge: engineBadge,
-    iconType: 'search'
-  };
+  const rawSearchItem = { type: 'search', title: query, url: null, badge: engineBadge, iconType: 'search' };
 
   state.selectedSuggestIdx = 0;
   const baseItems = [...tabItems, ...customItems];
   state.currentItems = [...baseItems, rawSearchItem];
   renderCombinedList(state.currentItems);
 
-  const [historyItems, suggestions] = await Promise.all([
-    searchHistory(query),
-    fetchGoogleSuggestions(query)
-  ]);
+  suggestDebounceTimer = setTimeout(async () => {
+    const [historyItems, suggestions] = await Promise.all([
+      searchHistory(query),
+      fetchGoogleSuggestions(query)
+    ]);
 
-  if (searchInput && searchInput.value.trim() !== query) return;
+    if (state.currentMode !== 'search' || (searchInput && searchInput.value.trim() !== query)) return;
 
-  const seenUrls = new Set([...tabItems.map(t => t.url), ...customItems.map(c => c.url)].filter(Boolean));
+    const seenUrls = new Set([...tabItems.map(t => t.url), ...customItems.map(c => c.url)].filter(Boolean));
 
-  let topSiteItem = null;
-  if (historyItems.length > 0) {
-    const best = historyItems[0];
-    try {
-      const u = new URL(best.url);
-      const host = u.hostname.replace(/^www\./i, '').toLowerCase();
-      const isTopDomainMatch = host.startsWith(qLower)
-        && ((u.pathname === '/' && !u.search) || (best.typedCount || 0) > 0 || (best.visitCount || 0) >= 3);
-      if (isTopDomainMatch && !seenUrls.has(best.url)) {
-        seenUrls.add(best.url);
-        topSiteItem = {
-          type: 'history',
-          title: best.title || host,
-          url: best.url,
-          favIconUrl: getBrowserFaviconUrl(best.url),
-          badge: '履歴',
-          iconType: 'history'
-        };
-      }
-    } catch (_) {}
-  }
+    let topSiteItem = null;
+    if (historyItems.length > 0) {
+      const best = historyItems[0];
+      try {
+        const u = new URL(best.url);
+        const host = u.hostname.replace(/^www\./i, '').toLowerCase();
+        const isTopDomainMatch = host.startsWith(qLower)
+          && ((u.pathname === '/' && !u.search) || (best.typedCount || 0) > 0 || (best.visitCount || 0) >= 3);
+        if (isTopDomainMatch && !seenUrls.has(best.url)) {
+          seenUrls.add(best.url);
+          topSiteItem = {
+            type: 'history', title: best.title || host, url: best.url,
+            favIconUrl: getBrowserFaviconUrl(best.url), badge: '履歴', iconType: 'history'
+          };
+        }
+      } catch (_) {}
+    }
 
-  const items = topSiteItem
-    ? [...baseItems, topSiteItem, rawSearchItem]
-    : [...baseItems, rawSearchItem];
+    const items = topSiteItem ? [...baseItems, topSiteItem, rawSearchItem] : [...baseItems, rawSearchItem];
 
-  let suggestCount = 0;
-  for (const s of suggestions) {
-    if (s.toLowerCase() === qLower) continue;
-    items.push({
-      type: 'suggest',
-      title: s,
-      url: null,
-      badge: '候補',
-      iconType: 'search'
-    });
-    if (++suggestCount >= 4) break;
-  }
+    let suggestCount = 0;
+    for (const s of suggestions) {
+      if (s.toLowerCase() === qLower) continue;
+      items.push({ type: 'suggest', title: s, url: null, badge: '候補', iconType: 'search' });
+      if (++suggestCount >= 4) break;
+    }
 
-  const maxBottomHistory = topSiteItem ? 2 : 3;
-  let historyCount = 0;
-  for (const h of historyItems) {
-    if (!h.url || seenUrls.has(h.url)) continue;
-    seenUrls.add(h.url);
+    const maxBottomHistory = topSiteItem ? 2 : 3;
+    let historyCount = 0;
+    for (const h of historyItems) {
+      if (!h.url || seenUrls.has(h.url)) continue;
+      seenUrls.add(h.url);
+      const isSettings = h.url.startsWith('brave://') || h.url.startsWith('chrome://');
+      items.push({
+        type: 'history', title: h.title || h.url, url: h.url,
+        favIconUrl: isSettings ? '' : getBrowserFaviconUrl(h.url),
+        badge: isSettings ? '設定' : '履歴', iconType: isSettings ? 'settings' : 'history'
+      });
+      if (++historyCount >= maxBottomHistory) break;
+    }
 
-    const isSettings = h.url.startsWith('brave://') || h.url.startsWith('chrome://');
-    items.push({
-      type: 'history',
-      title: h.title || h.url,
-      url: h.url,
-      favIconUrl: isSettings ? '' : getBrowserFaviconUrl(h.url),
-      badge: isSettings ? '設定' : '履歴',
-      iconType: isSettings ? 'settings' : 'history'
-    });
-    if (++historyCount >= maxBottomHistory) break;
-  }
-
-  state.currentItems = items.slice(0, 9);
-  renderCombinedList(state.currentItems);
+    state.currentItems = items.slice(0, 9);
+    renderCombinedList(state.currentItems);
+  }, 60);
 }

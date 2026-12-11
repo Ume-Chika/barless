@@ -3,7 +3,7 @@
 import { SLOT_COUNT } from './constants.js';
 import { createSvgIcon, createFaviconElement, isProtectedFromClose, copyTabUrl } from './utils.js';
 import { state, userSettings } from './state.js';
-import { jumpToTab, handleShiftClickTab, closeTab, openNewTabSlot } from './actions.js';
+import { jumpToTab, handleShiftClickTab, closeTab } from './actions.js';
 
 export function updateSlotSelection() {
   const slotList = document.getElementById('slotList');
@@ -145,6 +145,7 @@ export function renderSlots() {
       copyBtn.addEventListener('click', (e) => {
         e.stopPropagation();
         copyTabUrl(tab.url, copyBtn);
+        document.getElementById('searchInput')?.focus();
       });
       actions.appendChild(copyBtn);
 
@@ -165,18 +166,24 @@ export function renderSlots() {
     }
 
     li.addEventListener('click', (e) => {
-      if (tab.isNewTabSlot) return openNewTabSlot(tab);
       if (e.shiftKey) {
         e.preventDefault();
         return handleShiftClickTab(tab);
       }
-      jumpToTab(tab.isGhost ? tab.targetTabId : tab.id);
+      jumpToTab(tab.id);
     });
 
     frag.appendChild(li);
   });
 
   slotList.replaceChildren(frag);
+
+  const tabSetIndicator = document.getElementById('tabSetIndicator');
+  if (tabSetIndicator) {
+    const showSet = Boolean(userSettings.enableTabSets && state.currentTabSet && state.currentTabSet !== 'Default');
+    tabSetIndicator.textContent = showSet ? state.currentTabSet : '';
+    tabSetIndicator.style.display = showSet ? 'inline' : 'none';
+  }
 
   if (pageInfo) {
     const totalPages = Math.max(1, Math.ceil(state.allTabs.length / SLOT_COUNT));

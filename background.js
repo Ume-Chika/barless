@@ -1,5 +1,6 @@
 // background.js - サービスワーカー (Manifest V3, ES Module)
 
+import { isNewTabUrl } from './js/constants.js';
 import {
   bgState,
   activateAndWakeTab,
@@ -14,20 +15,34 @@ import {
   updateCheckedOutTabInfo,
   reconcileCheckedOutTabs
 } from './js/background-split.js';
+import {
+  switchTabSet,
+  pendingDiscardTabIds,
+  discardBackgroundTab
+} from './js/background-tabsets.js';
 
 chrome.runtime.onConnect.addListener((port) => {
   if (port.name !== 'no-bar-popup') return;
   bgState.explicitNavigationTriggered = false;
 
   port.onDisconnect.addListener(() => {
-    const shouldActivateFallback = !bgState.explicitNavigationTriggered;
-    bgState.explicitNavigationTriggered = false;
-    flushQueuedCloses(shouldActivateFallback);
+    if (bgState.explicitNavigationTriggered) {
+      bgState.explicitNavigationTriggered = false;
+      return;
+    }
+    flushQueuedCloses(true);
   });
 });
 
-// URL/タイトル/ファビコン変更時、貸出中タブの記録情報を最新化
-chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
+// URL/タイトル/ファビコン変更時、貸出中タブの記録情報を最新化＆タブセット復元裏タブを即時休止化
+chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
+  if (pendingDiscardTabIds.has(tabId)) {
+    if (tab?.active) {
+      pendingDiscardTabIds.delete(tabId);
+    } else if (changeInfo.url || (tab?.url && tab.url !== 'about:blank')) {
+      discardBackgroundTab(tabId);
+    }
+  }
   if (changeInfo.url || changeInfo.title || changeInfo.favIconUrl) {
     updateCheckedOutTabInfo(tabId, changeInfo).catch(() => {});
   }
@@ -65,6 +80,9 @@ const NAV_HANDLERS = {
     if (r.cleanupEmpty) {
       await cleanupEmptyTabsInWindow(r.windowId, r.tabId);
     }
+  },
+  SWITCH_TAB_SET: async (r) => {
+    await switchTabSet(r.targetSetName, r.windowId);
   }
 };
 
@@ -100,4 +118,16 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   }
   sendResponse({ success: false });
   return false;
+});
+
+// タブグループ内のリンクから開かれた子タブをグループから外し末尾へ逃がす
+chrome.tabs.onCreated.addListener(async (tab) => {
+  if (!tab.openerTabId || !tab.groupId || tab.groupId === -1) return;
+  if (isNewTabUrl(tab.pendingUrl || tab.url)) return;
+  try {
+    const { ungroupLinkTabs } = await chrome.storage.sync.get({ ungroupLinkTabs: true });
+    if (!ungroupLinkTabs) return;
+    await chrome.tabs.ungroup(tab.id);
+    await chrome.tabs.move(tab.id, { index: -1 });
+  } catch (_) {}
 });

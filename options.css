@@ -1,4 +1,5 @@
 :root {
+  color-scheme: dark;
   --bg: #141415;
   --surface: #18181b;
   --surface-elevated: #202024;
@@ -352,6 +353,27 @@ input:checked + .slider:before {
 
 .setting-column .setting-info {
   width: 100%;
+}
+
+.setting-row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: 16px;
+}
+
+.beta-badge {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text-muted);
+  background: var(--kbd-bg);
+  border: 1px solid var(--kbd-border);
+  border-radius: 4px;
+  padding: 1px 6px;
+  margin-left: 6px;
+  vertical-align: middle;
 }
 
 .tags-input-box {

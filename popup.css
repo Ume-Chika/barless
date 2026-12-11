@@ -376,8 +376,14 @@ body {
   margin-left: auto;
   display: flex;
   align-items: center;
+  gap: 8px;
   font-variant-numeric: tabular-nums;
   font-size: 12px;
+}
+
+.tab-set-indicator {
+  display: none;
+  color: var(--text-muted);
 }
 
 kbd {

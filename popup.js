@@ -8,7 +8,6 @@ import { setMode, promoteToSearchMode } from './js/navigation.js';
 import { handleKeyDown, handleWheelSwipe } from './js/keyboard.js';
 
 const searchInput = document.getElementById('searchInput');
-let debounceTimer = null;
 
 searchInput.addEventListener('compositionstart', () => {
   state.isComposing = true;
@@ -30,7 +29,6 @@ searchInput.addEventListener('compositionend', () => {
 searchInput.addEventListener('input', (e) => {
   const query = e.target.value.trim();
   if (!query) {
-    clearTimeout(debounceTimer);
     if (!state.isComposing) {
       searchInput.value = '';
       setMode('jump');
@@ -39,10 +37,7 @@ searchInput.addEventListener('input', (e) => {
   }
 
   promoteToSearchMode();
-  clearTimeout(debounceTimer);
-  debounceTimer = setTimeout(() => {
-    updateSuggestionsAndHistory(query);
-  }, 60);
+  updateSuggestionsAndHistory(query);
 });
 
 window.addEventListener('keydown', handleKeyDown);

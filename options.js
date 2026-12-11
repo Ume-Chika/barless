@@ -8,13 +8,19 @@ const shortcutsGuideToggle = document.getElementById('shortcutsGuideToggle');
 const slotNumbersToggle = document.getElementById('slotNumbersToggle');
 const newTabSlotToggle = document.getElementById('newTabSlotToggle');
 const smartGroupReturnToggle = document.getElementById('smartGroupReturnToggle');
+const ungroupLinkTabsToggle = document.getElementById('ungroupLinkTabsToggle');
+const tabSetsToggle = document.getElementById('tabSetsToggle');
 const saveStatus = document.getElementById('saveStatus');
 const chipsContainer = document.getElementById('chipsContainer');
 const customUrlInput = document.getElementById('customUrlInput');
 const tagsInputBox = document.getElementById('tagsInputBox');
+const tabSetsChipsContainer = document.getElementById('tabSetsChipsContainer');
+const tabSetInput = document.getElementById('tabSetInput');
+const tabSetsInputBox = document.getElementById('tabSetsInputBox');
 
 let saveTimeout = null;
 let customUrls = [];
+let tabSetNames = ['Default'];
 
 function showSaved() {
   saveStatus.classList.add('show');
@@ -24,58 +30,98 @@ function showSaved() {
   }, 1600);
 }
 
-function renderChips() {
-  chipsContainer.replaceChildren();
-  customUrls.forEach((url, idx) => {
+function renderChipList(container, items, onRemove) {
+  if (!container) return;
+  container.replaceChildren();
+  items.forEach((label, idx) => {
     const chip = document.createElement('div');
     chip.className = 'url-chip';
 
     const text = document.createElement('span');
     text.className = 'chip-text';
-    text.textContent = url;
+    text.textContent = label;
     chip.appendChild(text);
 
     const removeBtn = document.createElement('button');
     removeBtn.type = 'button';
     removeBtn.className = 'chip-remove';
     removeBtn.textContent = '×';
-    removeBtn.setAttribute('aria-label', `${url} を削除`);
+    removeBtn.setAttribute('aria-label', `${label} を削除`);
     removeBtn.addEventListener('click', (e) => {
       e.stopPropagation();
-      customUrls.splice(idx, 1);
-      renderChips();
-      saveSettings();
+      onRemove(label, idx);
     });
     chip.appendChild(removeBtn);
-
-    chipsContainer.appendChild(chip);
+    container.appendChild(chip);
   });
 }
 
-// コンテナクリックで入力欄へフォーカス
-tagsInputBox.addEventListener('click', (e) => {
-  if (e.target !== customUrlInput && !e.target.classList.contains('chip-remove')) {
-    customUrlInput.focus();
-  }
-});
+function renderAllChips() {
+  renderChipList(chipsContainer, customUrls, (_, idx) => {
+    customUrls.splice(idx, 1);
+    renderAllChips();
+    saveSettings();
+  });
 
-// EnterでURL追加
-customUrlInput.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter') {
-    e.preventDefault();
-    const val = customUrlInput.value.trim();
-    if (!val) return;
+  renderChipList(tabSetsChipsContainer, tabSetNames, async (name, idx) => {
+    const { currentTabSetName = 'Default', savedTabSets = {} } = await chrome.storage.local
+      .get({ currentTabSetName: 'Default', savedTabSets: {} })
+      .catch(() => ({ currentTabSetName: 'Default', savedTabSets: {} }));
 
-    if (!customUrls.includes(val)) {
-      customUrls.push(val);
-      renderChips();
-      saveSettings();
+    if (name === currentTabSetName) {
+      alert(`現在使用中のタブセット「${name}」は削除できません。先に別のタブセットへ切り替えてください。`);
+      return;
     }
-    customUrlInput.value = '';
+
+    tabSetNames.splice(idx, 1);
+    if (tabSetNames.length === 0) {
+      tabSetNames = ['Default'];
+    }
+    if (savedTabSets[name]) {
+      delete savedTabSets[name];
+      await chrome.storage.local.set({ savedTabSets }).catch(() => {});
+    }
+    renderAllChips();
+    saveSettings();
+  });
+}
+
+function bindTagBox(boxEl, inputEl, onAdd) {
+  if (!boxEl || !inputEl) return;
+  boxEl.addEventListener('click', (e) => {
+    if (e.target !== inputEl && !e.target.classList.contains('chip-remove')) {
+      inputEl.focus();
+    }
+  });
+  inputEl.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      if (e.isComposing || e.keyCode === 229) return;
+      e.preventDefault();
+      const val = inputEl.value.trim();
+      if (!val) return;
+      onAdd(val);
+      inputEl.value = '';
+    }
+  });
+}
+
+bindTagBox(tagsInputBox, customUrlInput, (val) => {
+  if (!customUrls.includes(val)) {
+    customUrls.push(val);
+    renderAllChips();
+    saveSettings();
   }
 });
 
-// 設定の初期ロード
+bindTagBox(tabSetsInputBox, tabSetInput, (rawVal) => {
+  const val = rawVal.replace(/^\/+/, '').trim();
+  if (val && !tabSetNames.includes(val)) {
+    tabSetNames.push(val);
+    renderAllChips();
+    saveSettings();
+  }
+});
+
 async function loadSettings() {
   try {
     const data = await chrome.storage.sync.get(DEFAULT_SETTINGS);
@@ -85,14 +131,18 @@ async function loadSettings() {
     slotNumbersToggle.checked = data.showSlotNumbers !== false;
     newTabSlotToggle.checked = data.showNewTabSlot === true;
     smartGroupReturnToggle.checked = data.smartGroupReturn !== false;
+    ungroupLinkTabsToggle.checked = data.ungroupLinkTabs !== false;
+    tabSetsToggle.checked = data.enableTabSets === true;
     customUrls = Array.isArray(data.customUrls) ? data.customUrls : [];
-    renderChips();
+    tabSetNames = (Array.isArray(data.tabSetNames) && data.tabSetNames.length > 0)
+      ? data.tabSetNames
+      : ['Default'];
+    renderAllChips();
   } catch (err) {
     console.warn('設定読み込み失敗:', err);
   }
 }
 
-// 設定の保存
 async function saveSettings() {
   try {
     await chrome.storage.sync.set({
@@ -102,6 +152,9 @@ async function saveSettings() {
       showSlotNumbers: slotNumbersToggle.checked,
       showNewTabSlot: newTabSlotToggle.checked,
       smartGroupReturn: smartGroupReturnToggle.checked,
+      ungroupLinkTabs: ungroupLinkTabsToggle.checked,
+      enableTabSets: tabSetsToggle.checked,
+      tabSetNames,
       customUrls
     });
     showSaved();
@@ -110,11 +163,19 @@ async function saveSettings() {
   }
 }
 
-[searchEngineSelect, suggestToggle, shortcutsGuideToggle, slotNumbersToggle, newTabSlotToggle, smartGroupReturnToggle].forEach((el) => {
-  el.addEventListener('change', saveSettings);
+[
+  searchEngineSelect,
+  suggestToggle,
+  shortcutsGuideToggle,
+  slotNumbersToggle,
+  newTabSlotToggle,
+  smartGroupReturnToggle,
+  ungroupLinkTabsToggle,
+  tabSetsToggle
+].forEach((el) => {
+  el?.addEventListener('change', saveSettings);
 });
 
-// ブラウザ標準ショートカット設定画面を開く
 document.querySelectorAll('.shortcut-open-btn').forEach((btn) => {
   btn.addEventListener('click', () => {
     chrome.tabs.create({ url: 'chrome://extensions/shortcuts' });

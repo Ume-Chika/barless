@@ -1,6 +1,7 @@
 // js/state.js - ポップアップ状態・ユーザー設定・タブ初期化管理
 
 import { COLOR_MAP, DEFAULT_SETTINGS, isNewTabUrl } from './constants.js';
+import { getBrowserFaviconUrl } from './utils.js';
 import { insertGroupGhosts } from './state-ghosts.js';
 
 export const state = {
@@ -13,6 +14,7 @@ export const state = {
   selectedSlot: 0,
   splitFirstTabId: null,
   currentMode: 'jump', // 'jump' | 'search'
+  currentTabSet: 'Default',
   currentItems: [],
   selectedSuggestIdx: 0,
   deleteCooldownUntil: 0,
@@ -86,9 +88,10 @@ export async function fetchAndInitTabs(onSettingsChanged) {
   }).catch(() => {});
 
   const storageArea = chrome.storage.session || chrome.storage.local;
-  const [storedSettings, sessionData, tabs, groups] = await Promise.all([
+  const [storedSettings, sessionData, localSetData, tabs, groups] = await Promise.all([
     chrome.storage.sync.get(DEFAULT_SETTINGS).catch(() => DEFAULT_SETTINGS),
     storageArea.get(['checkedOutTabs', 'restoredTabMeta']).catch(() => ({})),
+    chrome.storage.local.get({ currentTabSetName: 'Default' }).catch(() => ({ currentTabSetName: 'Default' })),
     chrome.tabs.query({ currentWindow: true }),
     chrome.tabGroups ? chrome.tabGroups.query({}).catch(() => []) : Promise.resolve([])
   ]);
@@ -97,6 +100,7 @@ export async function fetchAndInitTabs(onSettingsChanged) {
     userSettings = storedSettings;
     applyGuideVisibility();
   }
+  state.currentTabSet = localSetData?.currentTabSetName || 'Default';
   state.checkedOutTabs = sessionData.checkedOutTabs || {};
   const restoredMeta = sessionData.restoredTabMeta || {};
 
@@ -112,16 +116,22 @@ export async function fetchAndInitTabs(onSettingsChanged) {
 
   if (!tabs || tabs.length === 0) return null;
 
-  // 補填直後のタブ（まだページロード中でタイトルが未取得）に元のタイトル・ファビコンを先行適用
+  // 補填・休止復元直後のタブ（未ロードでタイトル・ファビコンが未取得）に保存メタデータを先行適用
   tabs.forEach(t => {
     const meta = restoredMeta[t.id];
+    const urlStr = t.url || t.pendingUrl || meta?.url || '';
     if (meta) {
-      if (!t.title || t.title === '新しいタブ' || t.title === 'New Tab') {
-        if (meta.title) t.title = meta.title;
+      const isFallbackTitle = !t.title || t.title === '新しいタブ' || t.title === 'New Tab'
+        || (urlStr && urlStr.includes(t.title));
+      if (isFallbackTitle && meta.title) {
+        t.title = meta.title;
       }
       if (!t.favIconUrl && meta.favIconUrl) {
         t.favIconUrl = meta.favIconUrl;
       }
+    }
+    if (!t.favIconUrl && urlStr) {
+      t.favIconUrl = getBrowserFaviconUrl(urlStr);
     }
   });
 

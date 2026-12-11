@@ -3,6 +3,28 @@
 import { state, userSettings } from './state.js';
 import { getBrowserFaviconUrl, normalizeUrlForDedupe } from './utils.js';
 
+// タブセット検索（'/' プレフィックス入力時）
+export function searchTabSets(query) {
+  if (!userSettings.enableTabSets || !query.startsWith('/')) return [];
+  const sub = query.slice(1).toLowerCase().trim();
+  const names = (Array.isArray(userSettings.tabSetNames) && userSettings.tabSetNames.length > 0)
+    ? userSettings.tabSetNames
+    : ['Default'];
+  const current = state.currentTabSet || 'Default';
+  const matched = names.filter(name => name.toLowerCase().includes(sub));
+  const others = matched.filter(name => name !== current);
+  const targets = others.length > 0 ? others : matched;
+
+  return targets.slice(0, 9).map(name => ({
+    type: 'tab_set',
+    setName: name,
+    title: name,
+    url: null,
+    badge: 'タブセット',
+    iconType: 'layers'
+  }));
+}
+
 export function searchCustomUrls(query) {
   if (!userSettings.customUrls || userSettings.customUrls.length === 0) return [];
   const qLower = query.toLowerCase().trim();
@@ -32,7 +54,7 @@ export function searchOpenTabs(query) {
   if (keywords.length === 0) return [];
 
   const matches = state.allTabs.filter(tab => {
-    if (tab.isNewTabSlot) return false;
+    if (tab.isNewTabSlot || tab.isGhost) return false;
     const haystack = `${tab.title || ''} ${tab.url || ''}`.toLowerCase();
     return keywords.every(kw => haystack.includes(kw));
   });

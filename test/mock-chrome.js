@@ -1,4 +1,4 @@
-// test/mock-chrome.js - Chrome API の精密なインメモリシミュレータ
+// test/mock-chrome.js - インデックス計算・グループ境界検証用の軽量インメモリモック（※ブラウザ非同期競合やウィンドウ消滅等は対象外）
 
 export function createMockChrome() {
   let nextTabId = 1;
@@ -8,6 +8,7 @@ export function createMockChrome() {
   let tabs = [];
   let tabGroups = [];
   const sessionStore = {};
+  const localStore = {};
   const syncStore = { smartGroupReturn: true };
 
   const reindex = () => { tabs.forEach((t, i) => { t.index = i; }); };
@@ -34,8 +35,9 @@ export function createMockChrome() {
         const tab = {
           id, index: tabs.length, windowId: props.windowId || 1,
           groupId: -1, splitViewId: -1, url: props.url || 'about:blank',
-          title: props.title || 'New Tab', active: Boolean(props.active)
+          title: props.title || 'New Tab', pinned: Boolean(props.pinned), active: Boolean(props.active)
         };
+        if (props.active) tabs.forEach(t => { t.active = false; });
         tabs.push(tab);
         reindex();
         return { ...tab };
@@ -98,8 +100,7 @@ export function createMockChrome() {
         return gid;
       },
       async ungroup(tabIds) {
-        const ids = Array.isArray(tabIds) ? tabIds : [tabIds];
-        for (const id of ids) {
+        for (const id of (Array.isArray(tabIds) ? tabIds : [tabIds])) {
           const t = tabs.find(x => x.id === id);
           if (t) t.groupId = -1;
         }
@@ -108,16 +109,11 @@ export function createMockChrome() {
       async createSplit(tabIds) {
         if (!tabIds || tabIds.length !== 2) throw new Error('createSplit requires 2 tabs');
         const splitId = nextSplitViewId++;
-        for (const id of tabIds) {
-          const t = tabs.find(x => x.id === id);
-          if (t) t.splitViewId = splitId;
-        }
+        for (const id of tabIds) { const t = tabs.find(x => x.id === id); if (t) t.splitViewId = splitId; }
         return splitId;
       },
       async unsplit(splitViewId) {
-        for (const t of tabs) {
-          if (t.splitViewId === splitViewId) t.splitViewId = -1;
-        }
+        for (const t of tabs) if (t.splitViewId === splitViewId) t.splitViewId = -1;
       },
       async remove(tabIds) {
         const ids = Array.isArray(tabIds) ? tabIds : [tabIds];
@@ -127,8 +123,16 @@ export function createMockChrome() {
       },
       async update(tabId, props) {
         const t = tabs.find(x => x.id === tabId);
-        if (t) Object.assign(t, props);
+        if (t) {
+          if (props.active) tabs.forEach(x => { x.active = false; });
+          Object.assign(t, props);
+        }
         return { ...t };
+      },
+      async discard(tabId) {
+        const t = tabs.find(x => x.id === tabId);
+        if (t) t.discarded = true;
+        return t ? { ...t } : null;
       }
     },
     tabGroups: {
@@ -161,6 +165,15 @@ export function createMockChrome() {
         },
         async set(items) { Object.assign(sessionStore, items); }
       },
+      local: {
+        async get(defaults = {}) {
+          if (typeof defaults === 'object' && defaults !== null && !Array.isArray(defaults)) {
+            return { ...defaults, ...localStore };
+          }
+          return { ...localStore };
+        },
+        async set(items) { Object.assign(localStore, items); }
+      },
       sync: {
         async get() { return { ...syncStore }; },
         async set(items) { Object.assign(syncStore, items); }
@@ -173,6 +186,7 @@ export function createMockChrome() {
       reset(newTabs, newGroups) {
         tabs = newTabs.map((t, i) => ({ ...t, index: i }));
         tabGroups = newGroups ? [...newGroups] : [];
+        nextTabId = tabs.reduce((m, t) => Math.max(m, t.id), 0) + 1;
         for (const k of Object.keys(sessionStore)) delete sessionStore[k];
       }
     }

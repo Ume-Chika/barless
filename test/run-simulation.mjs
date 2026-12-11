@@ -9,6 +9,8 @@ globalThis.chrome = mock;
 // background-split.js を動的インポート
 const splitModule = await import('../js/background-split.js');
 const { openSplitTabs, unsplitAndActivate, reconcileCheckedOutTabs, getCheckedOutTabs } = splitModule;
+const { switchTabSet } = await import('../js/background-tabsets.js');
+const { bgState } = await import('../js/background-tabs.js');
 
 // テスト用のシナリオ設定
 async function setupInitialScenario() {
@@ -108,6 +110,38 @@ async function runTest() {
     await unsplitAndActivate(3, tab3.splitViewId, 1);
   }
   await assertInvariants('6. C+E 分割解除');
+
+  console.log('7. タブセット切替テスト（出張分割中に Default -> work へ切替 -> Default へ復帰）');
+  await openSplitTabs(3, 5); // C をグループから出張分割させる
+  mock._debug.getTabs().forEach(t => { t.active = (t.url === 'https://b.com'); });
+  await switchTabSet('work', 1);
+
+  const workTabs = mock._debug.getTabs();
+  if (workTabs.length !== 1) throw new Error(`未保存の work セット切替時は新規タブ1枚になるべき (actual: ${workTabs.length})`);
+
+  await switchTabSet('Default', 1);
+  const restoredTabs = mock._debug.getTabs();
+  const restoredGroups = mock._debug.getGroups();
+  if (restoredTabs.length !== 5) throw new Error(`Default復帰時は5タブに戻るべき (actual: ${restoredTabs.length})`);
+  if (restoredGroups.length !== 2) throw new Error(`Default復帰時は2グループに戻るべき (actual: ${restoredGroups.length})`);
+  const activeRestored = restoredTabs.find(t => t.active);
+  if (!activeRestored || activeRestored.url !== 'https://b.com') {
+    throw new Error(`Default復帰時は最後に開いていた https://b.com がアクティブになるべき (actual: ${activeRestored?.url})`);
+  }
+  const bgRestored = restoredTabs.filter(t => !t.active);
+  if (!bgRestored.every(t => t.discarded === true)) {
+    throw new Error('Default復帰時の裏タブはすべて休止（discarded: true）状態になるべき');
+  }
+
+  console.log('8. 全タブ遅延削除からのセット切替テスト（workで全消し -> Default切替で破壊されないこと）');
+  await switchTabSet('work', 1);
+  const workOnlyTab = mock._debug.getTabs()[0];
+  bgState.queuedCloseTabIds = new Set([workOnlyTab.id]); // Barless上で最後の1枚を削除した状態を再現
+  await switchTabSet('Default', 1);
+  const defaultAfterEmptySwitch = mock._debug.getTabs();
+  if (defaultAfterEmptySwitch.length !== 5) {
+    throw new Error(`work全消し後のDefault切替でも5タブが維持されるべき (actual: ${defaultAfterEmptySwitch.length})`);
+  }
 
   console.log('--- シナリオテスト完全合格！ ---');
 }

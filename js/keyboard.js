@@ -8,6 +8,8 @@ import { jumpToTab, handleShiftClickTab, closeTab, executeItem, performSearch } 
 import { setMode } from './navigation.js';
 
 let swipeAccumX = 0;
+let swipeLockedDir = 0;
+let swipeMinAbsX = Infinity;
 let swipeCooldownUntil = 0;
 let swipeResetTimer = null;
 
@@ -16,16 +18,35 @@ export function handleWheelSwipe(e) {
   e.preventDefault();
 
   clearTimeout(swipeResetTimer);
-  swipeResetTimer = setTimeout(() => { swipeAccumX = 0; }, 120);
+  swipeResetTimer = setTimeout(() => {
+    swipeAccumX = 0;
+    swipeLockedDir = 0;
+    swipeMinAbsX = Infinity;
+  }, 50);
 
+  const absX = Math.abs(e.deltaX);
+  const dir = Math.sign(e.deltaX);
   const now = Date.now();
-  if (now < swipeCooldownUntil) return;
+
+  if (swipeLockedDir !== 0) {
+    const isReversed = dir !== 0 && dir !== swipeLockedDir;
+    const isNewFlick = now >= swipeCooldownUntil && absX >= swipeMinAbsX + 5;
+    if (!isReversed && !isNewFlick) {
+      swipeMinAbsX = now < swipeCooldownUntil ? absX : Math.min(swipeMinAbsX, absX);
+      return;
+    }
+    swipeLockedDir = 0;
+    swipeMinAbsX = Infinity;
+    swipeAccumX = 0;
+  }
 
   swipeAccumX += e.deltaX;
-  if (Math.abs(swipeAccumX) >= 35) {
+  if (Math.abs(swipeAccumX) >= 30) {
     slidePage(swipeAccumX > 0 ? 1 : -1);
+    swipeLockedDir = Math.sign(swipeAccumX);
+    swipeMinAbsX = absX;
     swipeAccumX = 0;
-    swipeCooldownUntil = now + 320;
+    swipeCooldownUntil = now + 90;
   }
 }
 
@@ -58,22 +79,25 @@ export function handleKeyDown(e) {
     return;
   }
 
-  if (isSuggesting) {
-    if (e.key === 'ArrowDown' && !isComposing) {
+  if (state.currentMode === 'search' || isSuggesting) {
+    if (e.key === 'ArrowDown' && !isComposing && isSuggesting) {
       e.preventDefault();
       moveSuggestSelection(1);
       return;
     }
-    if (e.key === 'ArrowUp' && !isComposing) {
+    if (e.key === 'ArrowUp' && !isComposing && isSuggesting) {
       e.preventDefault();
       moveSuggestSelection(-1);
       return;
     }
-    if (e.key === 'Enter') {
-      if (isImeEnter) return;
+    if (e.key === 'Enter' && !isImeEnter) {
       e.preventDefault();
-      const target = state.currentItems[state.selectedSuggestIdx] || { title: searchInput.value, url: null };
-      executeItem(target);
+      const target = isSuggesting ? state.currentItems[state.selectedSuggestIdx] : null;
+      if (target) {
+        executeItem(target);
+      } else if (searchInput?.value.trim()) {
+        performSearch(searchInput.value);
+      }
       return;
     }
     return;
@@ -91,7 +115,7 @@ export function handleKeyDown(e) {
     if (!e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && num >= 1 && num <= 9) {
       e.preventDefault();
       const targetTab = state.allTabs[state.startIndex + num - 1];
-      if (targetTab) jumpToTab(targetTab.isGhost ? targetTab.targetTabId : targetTab.id);
+      if (targetTab) jumpToTab(targetTab.id);
       return;
     }
 
@@ -99,9 +123,11 @@ export function handleKeyDown(e) {
 
     if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'c') {
       if (searchInput.selectionStart !== searchInput.selectionEnd) return;
-      e.preventDefault();
-      const slotList = document.getElementById('slotList');
-      slotList?.children[state.selectedSlot]?.querySelector('.slot-copy-btn')?.click();
+      const copyBtn = document.getElementById('slotList')?.children[state.selectedSlot]?.querySelector('.slot-copy-btn');
+      if (copyBtn) {
+        e.preventDefault();
+        copyBtn.click();
+      }
       return;
     }
 
@@ -146,20 +172,11 @@ export function handleKeyDown(e) {
       if (targetTab) {
         if (e.shiftKey) {
           handleShiftClickTab(targetTab);
-        } else if (targetTab.isGhost) {
-          jumpToTab(targetTab.targetTabId);
         } else {
           jumpToTab(targetTab.id);
         }
       }
       return;
-    }
-  }
-
-  if (state.currentMode === 'search' && !isSuggesting && e.key === 'Enter' && !isImeEnter) {
-    e.preventDefault();
-    if (searchInput.value.trim()) {
-      performSearch(searchInput.value);
     }
   }
 }
